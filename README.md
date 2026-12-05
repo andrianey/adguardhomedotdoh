@@ -64,7 +64,7 @@ services:
       - TZ=Asia/Jakarta # Set your timezone
       # Optional: Custom DNS Proxy Settings
       # - DNSPROXY_UPSTREAM=tls://1.1.1.1 tls://1.0.0.1 https://1.1.1.1/dns-query https://1.0.0.1/dns-query # Custom Upstreams
-      # - DNSPROXY_FLAGS=--upstream-mode=parallel --cache --cache-optimistic --cache-size=4194304 --cache-min-ttl=600 # Custom Flags
+      # - DNSPROXY_FLAGS=--upstream-mode=load_balance # Optional: dnsproxy flags (no cache flags - see README note)
 
     ports:
       # DNS
@@ -108,7 +108,27 @@ You can customize the `dnsproxy` configuration using environment variables in yo
 | Variable | Default | Description |
 | :--- | :--- | :--- |
 | `DNSPROXY_UPSTREAM` | Cloudflare DoT/DoH | Space-separated list of upstream servers (e.g., `tls://1.1.1.1 https://1.1.1.1/dns-query`). |
-| `DNSPROXY_FLAGS` | `--verbose` | Additional flags for dnsproxy (e.g., `--cache-optimistic`). |
+| `DNSPROXY_FLAGS` | `--verbose` | Extra flags for dnsproxy (e.g., `--upstream-mode=load_balance`). Caching flags are **not** recommended - see the note below. |
+
+> **Why no cache flags here?** This image already caches one layer up: Unbound runs with a
+> Valkey-backed cache, and `dnsproxy` sits *below* Unbound, between it and the public DoT/DoH
+> upstreams. A dnsproxy cache therefore only answers queries Unbound already missed - it adds
+> a redundant layer, not a faster one.
+>
+> Two flags from older examples are actively harmful in this chain:
+>
+> - `--cache-min-ttl=600` floors every TTL at 10 minutes at the hop closest to the upstreams,
+>   and Unbound then caches the inflated value. Failover records, dynamic DNS and ACME DNS-01
+>   challenges can all be served stale for up to 10 minutes.
+> - `--cache-optimistic` duplicates Unbound's own `serve-expired: yes`; stacked on the TTL
+>   floor it only extends how long stale data wins.
+>
+> Also worth knowing: `--cache-size` is measured in **bytes**, not entries - the widely copied
+> `4194304` is 4 MiB, not 4 GiB.
+>
+> If you deliberately disable Unbound, dnsproxy's cache becomes the only cache in the path.
+> That is the one case where `--cache` makes sense.
+
 
 ---
 
