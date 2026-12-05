@@ -110,8 +110,8 @@ You can customize the `dnsproxy` configuration using environment variables in yo
 
 | Variable | Default | Description |
 | :--- | :--- | :--- |
-| `DNSPROXY_UPSTREAM` | Cloudflare DoT/DoH | Space-separated list of upstream servers (e.g., `tls://1.1.1.1 https://1.1.1.1/dns-query`). |
-| `DNSPROXY_FLAGS` | `--verbose` | Additional flags for dnsproxy (e.g., `--cache-optimistic`). |
+| `DNSPROXY_UPSTREAM` | Cloudflare DoT/DoH | Space-separated list of upstream servers; mix providers and protocols, e.g. `tls://1.1.1.1 tls://9.9.9.9 https://1.1.1.1/dns-query https://dns.quad9.net/dns-query`. IPv6 endpoints such as `tls://[2606:4700:4700::1111]` only work when the container has an IPv6 route. |
+| `DNSPROXY_FLAGS` | `--verbose` | Extra dnsproxy flags. `--upstream-mode` accepts `load_balance` (default), `parallel` or `fastest_addr`; `--verbose` raises log verbosity. Caching flags are not recommended here - see the note above. |
 
 
 
