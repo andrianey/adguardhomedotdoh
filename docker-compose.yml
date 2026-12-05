@@ -21,7 +21,10 @@ services:
       - TZ=Asia/Jakarta # Set your timezone
       # Optional: Custom DNS Proxy Settings
       # - DNSPROXY_UPSTREAM=tls://1.1.1.1 tls://1.0.0.1 https://1.1.1.1/dns-query https://1.0.0.1/dns-query # Custom Upstreams
-      # - DNSPROXY_FLAGS=--upstream-mode=load_balance # Optional: dnsproxy flags (no cache flags - see README note)
+      # - DNSPROXY_FLAGS=--upstream-mode=load_balance # Optional: dnsproxy flags
+      # Caching is deliberately left off: Unbound (Valkey-backed) already caches and
+      # dnsproxy sits below it, so a cache here only serves Unbound's misses. Leave out
+      # --cache/--cache-optimistic/--cache-min-ttl (the last one overrides TTLs).
 
     ports:
       # DNS
