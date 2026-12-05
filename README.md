@@ -115,6 +115,12 @@ When configuring AdGuard Home via the web UI (**Settings -> DNS settings**), use
       - DNSPROXY_UPSTREAM=tls://9.9.9.9 tls://149.112.112.112  # Quad9
     ```
 
+> **Caching note:** do not pass `--cache`, `--cache-optimistic` or `--cache-min-ttl` via
+> `DNSPROXY_FLAGS`. Unbound already caches (Valkey-backed) and dnsproxy sits below it, so a
+> second cache only answers Unbound's misses - while `--cache-min-ttl` inflates TTLs at the
+> hop closest to the upstreams and can serve failover/ACME records stale.
+
+
 ---
 
 ## Hardening features
