@@ -114,6 +114,12 @@ When configuring AdGuard Home via the web UI (**Settings -> DNS settings**), use
     *   Check **"Parallel requests"** (Query all upstreams simultaneously).
     *   **Cache size**: `0` (Let Unbound/Stubby handle caching, or set low if preferred).
 
+> **Caching note:** do not pass `--cache`, `--cache-optimistic` or `--cache-min-ttl` via
+> `DNSPROXY_FLAGS`. Unbound already caches (Valkey-backed) and dnsproxy sits below it, so a
+> second cache only answers Unbound's misses - while `--cache-min-ttl` inflates TTLs at the
+> hop closest to the upstreams and can serve failover/ACME records stale.
+
+
 ---
 
 ## Hardening features
