@@ -14,8 +14,10 @@ RUN apk add --no-cache --upgrade musl
 
 RUN apk add --no-cache curl jq ca-certificates
 
-# Download dnsproxy
+# Download dnsproxy (version resolved by CI from upstream; immutable release asset)
+ARG DNSPROXY_VERSION=unknown
 RUN set -eux; \
+    [ "${DNSPROXY_VERSION}" != "unknown" ] || { echo "ERROR: build-arg DNSPROXY_VERSION is required"; exit 1; }; \
     ARCH="$(uname -m)"; \
     case "$ARCH" in \
     aarch64|arm64) \
@@ -33,13 +35,10 @@ RUN set -eux; \
     ;; \
     esac; \
     # Fetch latest release URL dynamically
-    DNSPROXY_URL=$(curl -s https://api.github.com/repos/AdguardTeam/dnsproxy/releases/latest | \
-    jq -r ".assets[] | select(.name | contains(\"${DNSPROXY_ARCH}\") and contains(\".tar.gz\")) | .browser_download_url" | head -n 1); \
-    if [ -z "$DNSPROXY_URL" ] || [ "$DNSPROXY_URL" = "null" ]; then \
-    if [ "$DNSPROXY_ARCH" = "linux-armv7" ]; then \
-    DNSPROXY_URL=$(curl -s https://api.github.com/repos/AdguardTeam/dnsproxy/releases/latest | \
-    jq -r ".assets[] | select(.name | contains(\"linux-arm7\") and contains(\".tar.gz\")) | .browser_download_url" | head -n 1); \
-    fi; \
+    DNSPROXY_BASE="https://github.com/AdguardTeam/dnsproxy/releases/download/${DNSPROXY_VERSION}"; \
+    DNSPROXY_URL="${DNSPROXY_BASE}/dnsproxy-${DNSPROXY_ARCH}-${DNSPROXY_VERSION}.tar.gz"; \
+    if ! curl -fsIL "$DNSPROXY_URL" >/dev/null 2>&1; then \
+    DNSPROXY_URL="${DNSPROXY_BASE}/dnsproxy-linux-arm7-${DNSPROXY_VERSION}.tar.gz"; \
     fi; \
     echo "Downloading dnsproxy from: ${DNSPROXY_URL}"; \
     curl -L -o /tmp/dnsproxy.tar.gz "${DNSPROXY_URL}"; \
