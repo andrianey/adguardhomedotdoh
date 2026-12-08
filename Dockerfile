@@ -18,9 +18,9 @@ WORKDIR /src/dnsproxy
 # Capture version metadata here, before go get/go mod tidy touch go.mod and
 # go.sum: those edits dirty the work tree, which would append "-dirty" to
 # git describe and leak into the version reported by the image and the README.
-RUN git clone https://github.com/AdguardTeam/dnsproxy.git . && \
-    git fetch --tags && \
-    git pull origin master && \
+ARG DNSPROXY_VERSION=unknown
+RUN [ "${DNSPROXY_VERSION}" != "unknown" ] || { echo "ERROR: build-arg DNSPROXY_VERSION is required"; exit 1; }; \
+    git clone --branch "${DNSPROXY_VERSION}" --depth 1 https://github.com/AdguardTeam/dnsproxy.git . && \
     git describe --tags --always > /tmp/dnsproxy_version && \
     git rev-parse --short HEAD > /tmp/dnsproxy_revision && \
     git rev-parse --abbrev-ref HEAD > /tmp/dnsproxy_branch && \

@@ -63,9 +63,38 @@ build_auto:
       PLATFORMS="linux/amd64,linux/arm64,linux/arm/v7,linux/arm/v6"
     fi
 
+    # ---- Resolve upstream versions FIRST. ----
+    # NEVER derive the version from an image we just built out of the buildx
+    # cache: the cached layer holds the old binary, so it reports the old
+    # version, which is then passed back as --build-arg and keeps that very
+    # layer cached. That loop is why latest-wolfi froze at AdGuardHome v1.0.1.
+    echo "==> Resolving upstream versions..."
+    if [[ "$CI_COMMIT_BRANCH" == *"hardened"* ]]; then
+      AGH_CHANNEL="edge"
+      # edge channel: AdGuardHome is taken from the official :edge image, so its
+      # version is whatever that image carries after a fresh pull.
+      docker pull adguard/adguardhome:edge >/dev/null
+      AGH_TARGET=$(docker run --rm --entrypoint=/opt/adguardhome/AdGuardHome adguard/adguardhome:edge --version 2>/dev/null \
+        | grep -oE 'v[0-9]+\.[0-9]+\.[0-9]+[^ ]*' | head -1 || true)
+    else
+      AGH_CHANNEL="stable"
+      AGH_TARGET=$(curl -fsSL "https://api.github.com/repos/AdguardTeam/AdGuardHome/releases/latest" | jq -r '.tag_name // empty')
+    fi
+    DNSPROXY_TARGET=$(curl -fsSL "https://api.github.com/repos/AdguardTeam/dnsproxy/releases/latest" | jq -r '.tag_name // empty')
+    for _pair in "AdGuardHome($AGH_CHANNEL):$AGH_TARGET" "dnsproxy:$DNSPROXY_TARGET"; do
+      _n=${_pair%%:*}; _v=${_pair#*:}
+      if [ -z "$_v" ] || [ "$_v" = "null" ]; then
+        echo "ERROR: could not resolve upstream $_n version"; exit 1
+      fi
+    done
+    echo "    upstream: AdGuardHome $AGH_TARGET ($AGH_CHANNEL), dnsproxy $DNSPROXY_TARGET"
+
+
     echo "==> Inspecting versions..."
     mkdir -p "$BUILDX_CACHE_DIR"
     docker buildx build --provenance=false --pull --load \
+      --build-arg ADGUARDHOME_VERSION="$AGH_TARGET" \
+      --build-arg DNSPROXY_VERSION="$DNSPROXY_TARGET" \
       --cache-from type=local,src=$BUILDX_CACHE_DIR \
       --cache-to type=local,dest=$BUILDX_CACHE_DIR,mode=max \
       --build-arg APK_REFRESH=$(date +%G-%V) \
@@ -105,6 +134,17 @@ build_auto:
         exit 1
       fi
     done
+    # The version resolved from upstream and the version actually baked into the
+    # image must agree. If they do not, a builder layer was served from cache and
+    # the label would lie about what the image contains -- fail instead.
+    if [ "$AGH_VER" != "$AGH_TARGET" ]; then
+      echo "ERROR: image contains AdGuardHome '$AGH_VER' but upstream resolved '$AGH_TARGET' (stale builder cache)"
+      exit 1
+    fi
+    if [ "$DNSPROXY_VER" != "$DNSPROXY_TARGET" ]; then
+      echo "ERROR: image contains dnsproxy '$DNSPROXY_VER' but upstream resolved '$DNSPROXY_TARGET' (stale builder cache)"
+      exit 1
+    fi
     docker rmi inspect-image 2>/dev/null || true
 
     {
@@ -118,6 +158,7 @@ build_auto:
     mkdir -p "$BUILDX_CACHE_DIR"
     docker buildx build \
       --platform "$PLATFORMS" \
+      --pull \
       --provenance=false \
       --build-arg APK_REFRESH=$(date +%G-%V) \
       --build-arg ADGUARDHOME_VERSION="$AGH_VER" \
