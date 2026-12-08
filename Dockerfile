@@ -18,25 +18,28 @@ RUN apk add --no-cache \
     ca-certificates
 
 # Download AdGuard Home based on architecture
+ARG ADGUARDHOME_VERSION=unknown
 RUN set -eux; \
+    [ "${ADGUARDHOME_VERSION}" != "unknown" ] || { echo "ERROR: build-arg ADGUARDHOME_VERSION is required"; exit 1; }; \
     ARCH="$(uname -m)"; \
     echo "Detected architecture: $ARCH"; \
     case "$ARCH" in \
     aarch64|arm64) \
-    AGH_URL="https://static.adguard.com/adguardhome/release/AdGuardHome_linux_arm64.tar.gz"; \
+    AGH_ARCH="arm64"; \
     ;; \
     armv7l|armhf) \
-    AGH_URL="https://static.adguard.com/adguardhome/release/AdGuardHome_linux_armv7.tar.gz"; \
+    AGH_ARCH="armv7"; \
     ;; \
     x86_64|amd64) \
-    AGH_URL="https://static.adguard.com/adguardhome/release/AdGuardHome_linux_amd64.tar.gz"; \
+    AGH_ARCH="amd64"; \
     ;; \
     *) \
     echo "Unsupported architecture: $ARCH"; \
     exit 1; \
     ;; \
     esac; \
-    echo "Downloading AdGuard Home from: ${AGH_URL}"; \
+    AGH_URL="https://github.com/AdguardTeam/AdGuardHome/releases/download/${ADGUARDHOME_VERSION}/AdGuardHome_linux_${AGH_ARCH}.tar.gz"; \
+    echo "Downloading AdGuard Home ${ADGUARDHOME_VERSION} from: ${AGH_URL}"; \
     wget -O /tmp/adguardhome.tar.gz "${AGH_URL}"; \
     tar -xzf /tmp/adguardhome.tar.gz -C /tmp; \
     mv /tmp/AdGuardHome/AdGuardHome /usr/local/bin/AdGuardHome; \
@@ -50,8 +53,10 @@ FROM alpine:3.24 AS builder_helpers
 
 RUN apk add --no-cache curl jq ca-certificates
 
-# Download dnsproxy
+# Download dnsproxy (version resolved by CI from upstream; immutable release asset)
+ARG DNSPROXY_VERSION=unknown
 RUN set -eux; \
+    [ "${DNSPROXY_VERSION}" != "unknown" ] || { echo "ERROR: build-arg DNSPROXY_VERSION is required"; exit 1; }; \
     ARCH="$(uname -m)"; \
     case "$ARCH" in \
     aarch64|arm64) \
@@ -69,13 +74,10 @@ RUN set -eux; \
     ;; \
     esac; \
     # Fetch latest release URL dynamically
-    DNSPROXY_URL=$(curl -s https://api.github.com/repos/AdguardTeam/dnsproxy/releases/latest | \
-    jq -r ".assets[] | select(.name | contains(\"${DNSPROXY_ARCH}\") and contains(\".tar.gz\")) | .browser_download_url" | head -n 1); \
-    if [ -z "$DNSPROXY_URL" ] || [ "$DNSPROXY_URL" = "null" ]; then \
-    if [ "$DNSPROXY_ARCH" = "linux-armv7" ]; then \
-    DNSPROXY_URL=$(curl -s https://api.github.com/repos/AdguardTeam/dnsproxy/releases/latest | \
-    jq -r ".assets[] | select(.name | contains(\"linux-arm7\") and contains(\".tar.gz\")) | .browser_download_url" | head -n 1); \
-    fi; \
+    DNSPROXY_BASE="https://github.com/AdguardTeam/dnsproxy/releases/download/${DNSPROXY_VERSION}"; \
+    DNSPROXY_URL="${DNSPROXY_BASE}/dnsproxy-${DNSPROXY_ARCH}-${DNSPROXY_VERSION}.tar.gz"; \
+    if ! curl -fsIL "$DNSPROXY_URL" >/dev/null 2>&1; then \
+    DNSPROXY_URL="${DNSPROXY_BASE}/dnsproxy-linux-arm7-${DNSPROXY_VERSION}.tar.gz"; \
     fi; \
     echo "Downloading dnsproxy from: ${DNSPROXY_URL}"; \
     curl -L -o /tmp/dnsproxy.tar.gz "${DNSPROXY_URL}"; \
