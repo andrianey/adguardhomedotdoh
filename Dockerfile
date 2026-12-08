@@ -22,9 +22,13 @@ RUN apk add --no-cache git
 
 WORKDIR /src/dnsproxy
 # Clone latest source and fetch all tags
-RUN git clone https://github.com/AdguardTeam/dnsproxy.git . && \
-    git fetch --tags && \
-    git pull origin master
+ARG DNSPROXY_VERSION=unknown
+RUN [ "${DNSPROXY_VERSION}" != "unknown" ] || { echo "ERROR: build-arg DNSPROXY_VERSION is required"; exit 1; }; \
+    git clone --branch "${DNSPROXY_VERSION}" --depth 1 https://github.com/AdguardTeam/dnsproxy.git . && \
+    git describe --tags --always > /tmp/dnsproxy_version && \
+    git rev-parse --short HEAD > /tmp/dnsproxy_revision && \
+    git rev-parse --abbrev-ref HEAD > /tmp/dnsproxy_branch && \
+    git log -1 --format=%ct > /tmp/dnsproxy_committime
 # Force update quic-go to fix CVE-2025-64702
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
@@ -33,14 +37,13 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 # Fallbacks keep the captured files non-empty even if git metadata is unavailable.
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
-    VERSION=$(git describe --tags --always --dirty 2>/dev/null || true); \
-    [ -n "$VERSION" ] || VERSION=$(git rev-parse --short HEAD 2>/dev/null || true); \
+    VERSION=$(cat /tmp/dnsproxy_version 2>/dev/null || true); \
     [ -n "$VERSION" ] || VERSION="unknown"; \
-    REVISION=$(git rev-parse --short HEAD 2>/dev/null || true); \
+    REVISION=$(cat /tmp/dnsproxy_revision 2>/dev/null || true); \
     [ -n "$REVISION" ] || REVISION="unknown"; \
-    BRANCH=$(git rev-parse --abbrev-ref HEAD 2>/dev/null || true); \
+    BRANCH=$(cat /tmp/dnsproxy_branch 2>/dev/null || true); \
     [ -n "$BRANCH" ] || BRANCH="unknown"; \
-    COMMIT_TIME=$(git log -1 --format=%ct 2>/dev/null || true); \
+    COMMIT_TIME=$(cat /tmp/dnsproxy_committime 2>/dev/null || true); \
     [ -n "$COMMIT_TIME" ] || COMMIT_TIME="0"; \
     printf '%s\n' "$VERSION" > /tmp/dnsproxy_version; \
     printf '%s\n' "$REVISION" > /tmp/dnsproxy_revision; \
